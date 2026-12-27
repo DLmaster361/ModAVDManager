@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_regional_guest as regional
 import test_resolution_guest as guest
 
 
@@ -70,6 +71,43 @@ class ResolutionIsolationTest(unittest.TestCase):
                 self.assertNotEqual(run.returncode, 0)
                 self.assertIn("without -O", run.stderr)
                 self.assertFalse(self.out.parent.exists())
+
+
+class RegionalIsolationTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        checkout = Path(temp.name)
+        self.script = checkout / "scripts/test_regional_guest.py"
+        self.script.parent.mkdir()
+        self.script.write_bytes(Path(regional.__file__).read_bytes())
+        self.root = checkout / "out/guest"
+        sdk = self.root / "sdk/emulator"
+        sdk.mkdir(parents=True)
+        (sdk / "emulator.exe").touch()
+        plan = dict(portBase=34100, adbServerPort=34198, scriptAdbServerPort=34199, shareDefaultAdbServer=False)
+        (self.root / "mas-avd.json").write_text(json.dumps(plan), encoding="utf-8")
+        old = checkout / "old.exe"
+        old.touch()
+        self.args = [str(self.script), "--root", str(self.root), "--legacy-cli", str(old),
+                     "--lock", str(checkout / "lock"), "--go", str(checkout / "unused-go.exe")]
+
+    def test_optimized_python_stops_before_build(self):
+        (self.root / "avd/mas_0.avd").mkdir(parents=True)
+        for flag in ("-O", "-OO"):
+            with self.subTest(flag=flag):
+                run = subprocess.run([sys.executable, "-B", "-I", "-X", "utf8", flag, *self.args],
+                                     capture_output=True, encoding="utf-8", timeout=15)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertFalse((self.root / "tools").exists())
+                self.assertFalse((self.root.parent / "regional-env").exists())
+                self.assertIn("without -O", run.stderr)
+
+    def test_private_root_reaches_build_and_test(self):
+        with (patch.object(regional, "__file__", str(self.script)), patch.object(sys, "argv", self.args),
+              patch.object(regional.subprocess, "run") as run):
+            regional.main()
+        self.assertEqual([call.args[0][1] for call in run.call_args_list], ["build", "test"])
 
 
 if __name__ == "__main__":
