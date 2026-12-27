@@ -179,7 +179,7 @@ func (m *Manager) Stop(ctx context.Context, i int, opt StopOptions) (*StopResult
 	if err != nil {
 		return nil, err
 	}
-	if result.Method != "kept" && !opt.creating && !creating && (task == nil || task.i != i) {
+	if result.Method != "kept" && !opt.restarting && !opt.creating && !creating && (task == nil || task.i != i) {
 		mm.cleanupIdleAdb(ctx, time.Until(started.Add(stopBudget)))
 	}
 	return &StopResult{

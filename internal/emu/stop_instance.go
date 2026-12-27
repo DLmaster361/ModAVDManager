@@ -135,6 +135,9 @@ func (m *Manager) cleanupIdleAdb(ctx context.Context, left time.Duration) {
 }
 
 func (m *Manager) stopIdleAdb(ctx context.Context) error {
+	if err := ctxErr(ctx); err != nil {
+		return err
+	}
 	gate, err := m.adbIdleLock(ctx)
 	if err != nil {
 		return err

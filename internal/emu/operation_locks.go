@@ -76,16 +76,17 @@ func (m *Manager) adbIdleLock(ctx context.Context) (*host.FileLock, error) {
 	path := filepath.Join(m.Root.AvdHome(), ".adb-idle.lock")
 	deadline := time.Now().Add(adbAdmissionWait)
 	for {
-		if err := ctxErr(ctx); err != nil {
-			return nil, err
-		}
+		// Like lock, try once before checking cancellation. A canceled
+		// resume still needs to enter setup to run its shutdown cleanup.
 		if lock, ok, err := host.TryLock(path); err != nil || ok {
 			return lock, err
 		}
 		if time.Now().After(deadline) {
 			return nil, errs.New(errs.Busy, "正在结束私有 adb server，请稍后重试")
 		}
-		sleepOrDone(ctx, 50*time.Millisecond)
+		if !sleepOrDone(ctx, 50*time.Millisecond) {
+			return nil, ctxErr(ctx)
+		}
 	}
 }
 
